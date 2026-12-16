@@ -7,7 +7,7 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'jdx/mise-action@v3.6.3'
+        - 'jdx/mise-action@v5.6.0'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
@@ -24,8 +24,8 @@ dependencies:
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
-    'jdx/mise-action@v3.6.3':
-        ref: 'v3.6.3'
-        commit: 'sha1-5228313ee0372e111a38da051671ca30fc5a96db'
+    'jdx/mise-action@v5.6.0':
+        ref: 'v5.6.0'
+        commit: 'sha1-138657d3802327733c2c415677eb495ff96a46ca'
         owner_id: 216188
         repo_id: 738284564
