@@ -1,0 +1,15 @@
+{
+  "description": "Read GitHub repository permissions for Zoekt.",
+  "hook_attributes": {
+    "active": false
+  },
+  "public": false,
+  "request_oauth_on_install": false,
+  "default_events": [],
+  "default_permissions": {
+    "metadata": "read",
+    "administration": "read",
+    "organization_administration": "read",
+    "members": "read"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "Read GitHub repository contents for the Zoekt index job.",
+  "hook_attributes": {
+    "active": false
+  },
+  "public": false,
+  "request_oauth_on_install": false,
+  "default_events": [],
+  "default_permissions": {
+    "contents": "read",
+    "metadata": "read"
+  }
+}

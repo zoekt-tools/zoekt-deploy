@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v3.6.3
+        with:
+          cache: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: >-
+            ${{ format('checks-{0}-{1}-{2}',
+              runner.os, runner.arch,
+              hashFiles('.pre-commit-config.yaml', 'mise.toml')) }}
+
+      - name: Run pre-commit hooks
+        run: uvx pre-commit@4.7.0 run --all-files
+
+      - name: Check Terraform
+        run: scripts/check-terraform.sh
+
+      - name: Test index authentication
+        working-directory: deployments/cloudrun/indexer
+        run: |
+          go mod verify
+          go test ./...
+
+      - name: Test the deployment helpers
+        run: go test -race ./...

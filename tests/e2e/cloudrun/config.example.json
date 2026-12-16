@@ -1,0 +1,13 @@
+{
+  "project_id": "your-test-project-id",
+  "region": "asia-northeast1",
+  "name": "zoekt-e2e",
+  "github_org": "your-org-test",
+  "owner": "github-owner",
+  "reader": "github-test-user",
+  "owner_email": "owner@example.org",
+  "reader_email": "reader@example.org",
+  "zoekt_source": "ghcr.io/sourcegraph/zoekt@sha256:032aca2c0e46b37bd32c151fa4845fe89a802b28e950bbf7eefed8e20e45656c",
+  "mcp_source": "",
+  "disposable": true
+}

@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: terraform
+    directories:
+      - /deployments/cloudrun
+      - /tests/e2e/cloudrun/fixtures
+      - /tests/e2e/cloudrun/kms
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: gomod
+    directory: /deployments/cloudrun/indexer
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7

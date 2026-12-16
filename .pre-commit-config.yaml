@@ -1,0 +1,72 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args:
+          - --fix=lf
+      - id: check-added-large-files
+        args:
+          - --enforce-all
+      - id: check-case-conflict
+      - id: check-merge-conflict
+        args:
+          - --assume-in-merge
+      - id: detect-private-key
+      - id: check-json
+      - id: check-toml
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args:
+          - --strict
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: prettier
+        language: node
+        args:
+          - --write
+          - --prose-wrap=never
+        types:
+          - markdown
+        additional_dependencies:
+          - prettier@3.10.2
+
+      - id: terraform-fmt
+        name: Terraform format
+        entry: terraform fmt -check -recursive
+        language: system
+        files: "[.]tf(vars)?$|[.]tftest[.]hcl$|[.]tfvars[.]example$"
+        pass_filenames: false
+
+  - repo: local
+    hooks:
+      - id: commitlint
+        name: commitlint
+        entry: commitlint --edit
+        language: node
+        stages: [commit-msg]
+        additional_dependencies:
+          - "@commitlint/cli@21.3.0"
+          - "@commitlint/config-conventional@21.3.0"
