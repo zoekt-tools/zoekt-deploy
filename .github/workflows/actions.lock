@@ -8,6 +8,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'jdx/mise-action@v5.6.0'
+    '.github/workflows/pr.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'astral-sh/setup-uv@v10.4.2'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
