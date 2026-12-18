@@ -1,0 +1,68 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-description:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check PR description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          grep -Eq '^## What[[:space:]]*$' <<< "$PR_BODY"
+          grep -Eq '^## Why[[:space:]]*$' <<< "$PR_BODY"
+
+  lint-branch:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check branch name
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: >-
+          [[ $BRANCH_NAME =~
+          ^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)/[a-z0-9]+(-[a-z0-9]+)*$ ]]
+
+  lint-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+
+      - name: Run commitlint on PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          file=$(mktemp -p "$RUNNER_TEMP")
+          printf '%s\n' "$PR_TITLE" > "$file"
+          uvx pre-commit@4.7.0 run commitlint --hook-stage commit-msg --commit-msg-filename "$file"
