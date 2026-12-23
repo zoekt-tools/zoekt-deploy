@@ -8,10 +8,7 @@ import (
 	"testing"
 )
 
-func TestApplyRemovesPlanOnFailure(t *testing.T) {
-	dir := t.TempDir()
-	terraform := filepath.Join(dir, "terraform")
-	const fakeTerraform = `#!/bin/sh
+const fakeTerraform = `#!/bin/sh
 set -eu
 shift
 case "$1" in
@@ -34,11 +31,19 @@ case "$1" in
   *) exit 2 ;;
 esac
 `
-	if err := os.WriteFile(terraform, []byte(fakeTerraform), 0o700); err != nil {
+
+func TestApplyRemovesPlanOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	terraform := filepath.Join(dir, "terraform")
+
+	err := os.WriteFile(terraform, []byte(fakeTerraform), 0o700)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
+	//nolint:paralleltest // t.Setenv above forbids parallel subtests.
 	for _, tc := range []struct {
 		name          string
 		allowed       bool
@@ -50,17 +55,22 @@ esac
 		t.Run(tc.name, func(t *testing.T) {
 			runDir := t.TempDir()
 			marker := filepath.Join(runDir, "apply")
-			r := newRoot(dir, runDir, "cloud", map[string]string{
+			stack := newRoot(dir, runDir, "cloud", map[string]string{
 				"PATH": os.Getenv("PATH"), "APPLY_MARKER": marker,
 			})
-			err := r.apply(t.Context(), fields{}, false, func([]change) bool { return tc.allowed })
+
+			err := stack.apply(t.Context(), fields{}, false, func([]change) bool { return tc.allowed })
 			if err == nil || !strings.Contains(err.Error(), tc.errorContains) {
 				t.Fatalf("apply returned %v, want %q", err, tc.errorContains)
 			}
-			if _, err := os.Stat(marker); (err == nil) != tc.allowed {
+
+			_, err = os.Stat(marker)
+			if (err == nil) != tc.allowed {
 				t.Fatalf("unexpected apply marker: %v", err)
 			}
-			if _, err := os.Stat(r.plan); !errors.Is(err, os.ErrNotExist) {
+
+			_, err = os.Stat(stack.plan)
+			if !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("plan still exists or could not be removed: %v", err)
 			}
 		})

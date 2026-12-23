@@ -39,8 +39,23 @@ repos:
     hooks:
       - id: zizmor
 
+  - repo: https://github.com/golangci/golangci-lint
+    rev: v2.16.0
+    hooks:
+      - id: golangci-lint-config-verify
+      - id: golangci-lint-full
+
   - repo: local
     hooks:
+      # The indexer is a separate Go module, so golangci-lint must run inside it.
+      # Keep the version in sync with the golangci-lint rev above.
+      - id: golangci-lint-indexer
+        name: golangci-lint (indexer module)
+        entry: go -C deployments/cloudrun/indexer run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
+        language: system
+        files: ^(deployments/cloudrun/indexer/|[.]golangci[.]yaml$)
+        pass_filenames: false
+
       - id: prettier
         name: prettier
         entry: prettier
