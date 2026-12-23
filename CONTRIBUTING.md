@@ -29,4 +29,4 @@ Keep each Terraform root and guide together under `deployments/`. Link to the gu
 
 Keep each pull request focused on one change.
 
-Use [Conventional Commits](https://www.conventionalcommits.org/) for pull request titles and commit messages. Use `<type>/<kebab-case>` for branch names, such as `fix/cloud-run-iam`.
+Use [Conventional Commits](https://www.conventionalcommits.org/) for pull request titles and commit messages.
