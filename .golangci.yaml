@@ -1,0 +1,90 @@
+version: "2"
+
+linters:
+  default: all
+  disable:
+    # Deprecated in favor of exhaustruct_v5, gomodguard_v2, and wsl_v5.
+    - exhaustruct
+    - gomodguard
+    - wsl
+
+    # Partial struct literals that rely on zero values are idiomatic Go.
+    - exhaustruct_v5
+
+  settings:
+    cyclop:
+      max-complexity: 15
+
+    depguard:
+      rules:
+        main:
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/zoekt-tools/zoekt-deploy
+            - golang.org/x/oauth2
+
+    forbidigo:
+      # The commands print their results to stdout on purpose.
+      forbid:
+        - pattern: ^(print|println)$
+
+    gosec:
+      excludes:
+        # The commands take file paths and run external tools by design.
+        - G204
+        - G304
+        - G703
+        - G704
+
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+
+    varnamelen:
+      min-name-length: 2
+      ignore-names:
+        - w
+        - r
+
+    wrapcheck:
+      # These errors already carry the operation and path.
+      ignore-package-globs:
+        - os
+        - path/filepath
+
+  exclusions:
+    rules:
+      # The Cloud KMS and MCP JSON APIs define camelCase field names.
+      - path: (kms|verify|github-token_test)\.go
+        linters:
+          - tagliatelle
+
+      # The tests write executable fake commands.
+      - path: _test\.go
+        linters:
+          - gosec
+        text: G306
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/zoekt-tools/zoekt-deploy
