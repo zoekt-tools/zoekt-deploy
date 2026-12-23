@@ -10,4 +10,4 @@ Self-host [Zoekt](https://github.com/sourcegraph/zoekt) and the [Zoekt MCP serve
 
 ## Documentation
 
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](.github/CONTRIBUTING.md)
