@@ -49,6 +49,19 @@ jobs:
       - name: Check Terraform
         run: scripts/check-terraform.sh
 
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          cache: false
+
       - name: Test index authentication
         working-directory: deployments/cloudrun/indexer
         run: |
