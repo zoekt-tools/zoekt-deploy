@@ -7,6 +7,9 @@ on:
   pull_request:
     branches:
       - main
+  # The vulnerability database and the toolchain change without commits.
+  schedule:
+    - cron: 17 3 * * *
 
 permissions:
   contents: read
@@ -25,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           cache: false
 
@@ -49,6 +52,19 @@ jobs:
       - name: Check Terraform
         run: scripts/check-terraform.sh
 
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          cache: false
+
       - name: Test index authentication
         working-directory: deployments/cloudrun/indexer
         run: |
@@ -57,3 +73,23 @@ jobs:
 
       - name: Test the deployment helpers
         run: go test -race ./...
+
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          cache: false
+
+      - name: Check the index authentication helper
+        working-directory: deployments/cloudrun/indexer
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+      - name: Check the deployment helpers
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

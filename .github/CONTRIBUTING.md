@@ -19,11 +19,11 @@ go -C deployments/cloudrun/indexer test ./...
 go test -race ./...
 ```
 
-For a live test with Google Cloud and GitHub, follow [Test Cloud Run end to end](tests/e2e/cloudrun/README.md). The local Terraform tests use mock providers.
+For a live test with Google Cloud and GitHub, follow [Test Cloud Run end to end](../tests/e2e/cloudrun/README.md). The local Terraform tests use mock providers.
 
 ## Deployments
 
-Keep each Terraform root and guide together under `deployments/`. Link to the guide from the [README](README.md). Cover requirements, deployment, verification, and removal. Put end-to-end tests in `tests/e2e/`.
+Keep each Terraform root and guide together under `deployments/`. Link to the guide from the [README](../README.md). Cover requirements, deployment, verification, and removal. Put end-to-end tests in `tests/e2e/`.
 
 ## Pull requests
 
