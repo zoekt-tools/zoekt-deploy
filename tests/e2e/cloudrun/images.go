@@ -52,14 +52,26 @@ func registryImages(ctx context.Context, dir string, cfg config, registry string
 	if !digestRef.MatchString(src.Zoekt) || !digestRef.MatchString(src.MCP) {
 		return imagePair{}, errors.New("set digest-pinned source images")
 	}
-	indexer := filepath.Join(deployment, "indexer")
+	indexer := "indexer"
 	sum := sha256.New()
 	fmt.Fprint(sum, src.Zoekt)
-	for _, name := range []string{"Dockerfile", "go.mod", "go.sum", "github-token.go", "kms.go"} {
+	entries, err := os.ReadDir(indexer)
+	if err != nil {
+		return imagePair{}, err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		if name != "Dockerfile" && name != "go.mod" && name != "go.sum" && !strings.HasSuffix(name, ".go") {
+			continue
+		}
 		body, err := os.ReadFile(filepath.Join(indexer, name))
 		if err != nil {
 			return imagePair{}, err
 		}
+		fmt.Fprint(sum, name)
 		sum.Write(body)
 	}
 	build := fmt.Sprintf("%x", sum.Sum(nil)[:8])

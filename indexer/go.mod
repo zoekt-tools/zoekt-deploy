@@ -1,4 +1,4 @@
-module github.com/zoekt-tools/zoekt-deploy/deployments/cloudrun/indexer
+module github.com/zoekt-tools/zoekt-deploy/indexer
 
 go 1.27.5
 

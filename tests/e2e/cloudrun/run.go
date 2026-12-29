@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"maps"
 	"os"
@@ -65,6 +64,7 @@ type outputs struct {
 	PublicURL    string            `json:"public_url"`
 	Registry     string            `json:"artifact_repository"`
 	IndexBucket  string            `json:"index_bucket"`
+	IndexJob     string            `json:"index_job"`
 	ProbeAccount string            `json:"probe_account"`
 	Repositories map[string]string `json:"repositories"`
 }
@@ -102,23 +102,14 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	action := args[1]
-	var snapshot, phase string
+	var phase string
 	switch action {
 	case "login", "link", "verify":
 		if len(args) != 3 {
 			return fmt.Errorf("specify an account or phase for %s", action)
 		}
 		phase = args[2]
-	case "deploy", "reindex":
-		flags := flag.NewFlagSet(action, flag.ContinueOnError)
-		flags.StringVar(&snapshot, "snapshot", "", "new snapshot name")
-		if err := flags.Parse(args[2:]); err != nil {
-			return err
-		}
-		if flags.NArg() != 0 {
-			return errors.New("unexpected deployment arguments")
-		}
-	case "preflight", "bootstrap", "oauth", "keys", "grant", "revoke", "destroy":
+	case "preflight", "bootstrap", "oauth", "keys", "deploy", "reindex", "grant", "revoke", "destroy":
 		if len(args) != 2 {
 			return errors.New("unexpected trailing arguments")
 		}
@@ -206,7 +197,7 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	if action == "deploy" || action == "reindex" {
-		return deploy(ctx, dir, cfg, c, kms, base, repos.Repositories, action == "reindex", snapshot)
+		return deploy(ctx, dir, cfg, c, kms, base, repos.Repositories, action == "reindex")
 	}
 	service, err := c.output(ctx)
 	if err != nil {
@@ -486,7 +477,7 @@ func destroy(ctx context.Context, dir string, cfg config, cloud, github, kms *ro
 	return printCleanup(dir, cfg)
 }
 
-func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base baseline, repos map[string]string, reduced bool, snapshot string) error {
+func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base baseline, repos map[string]string, reduced bool) error {
 	if cfg.IndexKey == "" && cfg.MCPKey == "" {
 		var err error
 		cfg.IndexKey, cfg.MCPKey, err = preparedVersions(ctx, cfg, kms, base)
@@ -502,13 +493,9 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 		return errors.New("use distinct Cloud KMS keys for indexing and MCP access")
 	}
 	priorPath := filepath.Join(dir, "deployment.json")
-	prior, err := readJSON[struct {
-		Index indexSettings `json:"index"`
-	}](priorPath)
-	if errors.Is(err, os.ErrNotExist) && reduced {
-		return errors.New("deploy the full snapshot before reindex")
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(priorPath); errors.Is(err, os.ErrNotExist) && reduced {
+		return errors.New("deploy the full index before reindex")
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	indexApp, err := readJSON[app](filepath.Join(dir, "github-index-app.json"))
@@ -525,12 +512,6 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 	for _, email := range []string{cfg.OwnerEmail, cfg.ReaderEmail} {
 		if left, right, ok := strings.Cut(email, "@"); !ok || left == "" || right == "" {
 			return errors.New("set both test Google email addresses")
-		}
-	}
-	if snapshot == "" {
-		snapshot = "initial"
-		if reduced {
-			snapshot = "reduced"
 		}
 	}
 	var names []string
@@ -551,14 +532,8 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 	if err != nil {
 		return err
 	}
-	index := indexSettings{images.Zoekt, snapshot, names, indexApp.ID, cfg.IndexKey}
-	p := prior.Index
-	if p.Snapshot == snapshot && (p.Image != index.Image || p.AppID != index.AppID || p.Key != index.Key || !slices.Equal(p.Repositories, index.Repositories)) {
-		return errors.New("use --snapshot with a new name when you change the index inputs")
-	}
-	settings := maps.Clone(base.Cloud)
-	settings["index"] = index
-	settings["http"] = fields{
+	index := indexSettings{Image: images.Zoekt, Repositories: names, AppID: indexApp.ID, Key: cfg.IndexKey}
+	httpSettings := fields{
 		"image": images.MCP, "github_app_id": mcpApp.ID, "github_client_id": mcpApp.ClientID, "github_kms_key_version": cfg.MCPKey,
 		"google_client_id": mcpOAuth.Web.ClientID, "google_web_client_id": mcpOAuth.Web.ClientID, "iap_client_id": iapOAuth.Web.ClientID,
 		"allowed_domains": []string{strings.SplitN(cfg.OwnerEmail, "@", 2)[1], strings.SplitN(cfg.ReaderEmail, "@", 2)[1]},
@@ -570,42 +545,89 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 	}
 	cloud.env["TF_VAR_secrets"] = string(secrets)
 	cloud.env["TF_VAR_iap_client_secret"] = iapOAuth.Web.ClientSecret
+
+	if !reduced {
+		// Create/update the index job first so CURRENT.json exists before the server starts.
+		indexOnly := maps.Clone(base.Cloud)
+		indexOnly["index"] = index
+		indexOnly["http"] = nil
+		if err := cloud.apply(ctx, indexOnly, false, deployChanges); err != nil {
+			return err
+		}
+		out, err = cloud.output(ctx)
+		if err != nil {
+			return err
+		}
+		if err := executeIndexJob(ctx, cfg.Project, cfg.Region, out.IndexJob); err != nil {
+			return err
+		}
+		if err := indexPublished(ctx, out.IndexBucket, len(names)); err != nil {
+			return err
+		}
+	}
+
+	settings := maps.Clone(base.Cloud)
+	settings["index"] = index
+	settings["http"] = httpSettings
 	if err := writeJSON(priorPath, settings); err != nil {
 		return err
 	}
 	if err := cloud.apply(ctx, settings, false, deployChanges); err != nil {
 		return err
 	}
-	return indexPublished(ctx, out.IndexBucket, snapshot, len(names))
+	if reduced {
+		out, err = cloud.output(ctx)
+		if err != nil {
+			return err
+		}
+		if err := executeIndexJob(ctx, cfg.Project, cfg.Region, out.IndexJob); err != nil {
+			return err
+		}
+		return indexPublished(ctx, out.IndexBucket, len(names))
+	}
+	return nil
 }
 
 type indexSettings struct {
 	Image        string   `json:"image"`
-	Snapshot     string   `json:"snapshot"`
 	Repositories []string `json:"repositories"`
 	AppID        int64    `json:"github_app_id"`
 	Key          string   `json:"github_kms_key_version"`
 }
 
-func indexPublished(ctx context.Context, bucket, snapshot string, count int) error {
-	prefix := "gs://" + bucket + "/" + snapshot
-	ready, err := capture(ctx, "gcloud", "storage", "cat", prefix+"/READY")
+func executeIndexJob(ctx context.Context, project, region, job string) error {
+	if job == "" {
+		return errors.New("missing index_job output from Terraform")
+	}
+	return stream(ctx, "gcloud", "run", "jobs", "execute", job, "--region="+region, "--project="+project, "--wait", "--quiet")
+}
+
+func indexPublished(ctx context.Context, bucket string, count int) error {
+	raw, err := capture(ctx, "gcloud", "storage", "cat", "gs://"+bucket+"/CURRENT.json")
 	if err != nil {
 		return err
 	}
-	files, err := capture(ctx, "gcloud", "storage", "ls", prefix+"/")
-	if err != nil {
-		return err
+	var current struct {
+		ID    string `json:"id"`
+		Repos []struct {
+			Shards []struct {
+				Object string `json:"object"`
+			} `json:"shards"`
+		} `json:"repos"`
+	}
+	if err := json.Unmarshal([]byte(raw), &current); err != nil {
+		return fmt.Errorf("decode CURRENT.json: %w", err)
+	}
+	if current.ID == "" || len(current.Repos) != count {
+		return fmt.Errorf("CURRENT.json does not contain the expected %d repositories (got %d)", count, len(current.Repos))
 	}
 	var shards int
-	for _, file := range strings.Fields(files) {
-		if strings.HasSuffix(file, ".zoekt") {
-			shards++
-		}
+	for _, repo := range current.Repos {
+		shards += len(repo.Shards)
 	}
-	if !strings.HasSuffix(ready, "-"+snapshot) || shards != count {
-		return fmt.Errorf("Cloud Storage does not contain the expected snapshot at %s", prefix)
+	if shards < count {
+		return fmt.Errorf("CURRENT.json contains %d shards for %d repositories", shards, count)
 	}
-	fmt.Printf("Snapshot ready: %s (%d shards)\n", snapshot, shards)
+	fmt.Printf("Manifest ready: %s (%d repos, %d shards)\n", current.ID, len(current.Repos), shards)
 	return nil
 }

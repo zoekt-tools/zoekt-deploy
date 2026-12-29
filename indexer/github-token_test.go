@@ -135,8 +135,8 @@ func TestInstallationTokenScope(t *testing.T) {
 			return nil, nil
 		}
 	})}
-	token, err := installationToken(t.Context(), client, "https://api.github.com", "test-jwt", "example-org", repos)
-	if err != nil || token != "test-token" || len(calls) != 2 {
+	grant, err := installationToken(t.Context(), client, "https://api.github.com", "test-jwt", "example-org", repos)
+	if err != nil || grant.Token != "test-token" || len(calls) != 2 {
 		t.Fatalf("installation lookup and scoped issuance failed: %v, %v", calls, err)
 	}
 }
@@ -148,8 +148,8 @@ func TestInstallationLookupErrorStopsIssuance(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader("private-response"))}, nil
 	})}
-	token, err := installationToken(t.Context(), client, "https://api.github.com", "test-jwt", "example-org", []string{"shared"})
-	if token != "" || err == nil || !strings.Contains(err.Error(), "HTTP 404") ||
+	grant, err := installationToken(t.Context(), client, "https://api.github.com", "test-jwt", "example-org", []string{"shared"})
+	if grant.Token != "" || err == nil || !strings.Contains(err.Error(), "HTTP 404") ||
 		strings.Contains(err.Error(), "private-response") {
 		t.Fatal("expected a sanitized GitHub status and no token")
 	}

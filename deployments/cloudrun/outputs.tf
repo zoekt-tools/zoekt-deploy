@@ -10,6 +10,10 @@ output "index_bucket" {
   value = google_storage_bucket.data["index"].name
 }
 
+output "index_job" {
+  value = try(google_cloud_run_v2_job.index[0].name, null)
+}
+
 output "links_bucket" {
   value = google_storage_bucket.data["links"].name
 }

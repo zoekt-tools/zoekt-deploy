@@ -69,6 +69,16 @@ resource "google_project_service" "iap" {
   depends_on = [google_project_service.run]
 }
 
+resource "google_project_service" "scheduler" {
+  count = try(var.index.schedule, null) == null || contains(var.existing_apis, "cloudscheduler.googleapis.com") ? 0 : 1
+
+  service                    = "cloudscheduler.googleapis.com"
+  disable_on_destroy         = var.disposable
+  disable_dependent_services = false
+
+  depends_on = [google_project_service.run]
+}
+
 resource "google_artifact_registry_repository" "images" {
   repository_id = "${var.name}-images"
   location      = var.region

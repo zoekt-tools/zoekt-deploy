@@ -5,7 +5,6 @@ resource "google_cloud_run_v2_job" "index" {
   location            = var.region
   deletion_protection = var.deletion_protection && !var.disposable
   launch_stage        = "GA"
-  run_execution_token = var.index.snapshot
 
   template {
     template {
@@ -15,8 +14,8 @@ resource "google_cloud_run_v2_job" "index" {
 
       containers {
         image   = var.index.image
-        command = ["/bin/sh", "-c"]
-        args    = [file("${path.module}/scripts/index.sh")]
+        command = ["/usr/local/bin/zoekt-sync"]
+        args    = ["index"]
 
         resources {
           limits = { cpu = var.index.cpu, memory = var.index.memory }
@@ -25,28 +24,16 @@ resource "google_cloud_run_v2_job" "index" {
         dynamic "env" {
           for_each = {
             GITHUB_ORG                   = var.github_org
+            INDEX_BUCKET                 = google_storage_bucket.data["index"].name
             INDEX_GITHUB_APP_ID          = tostring(var.index.github_app_id)
             INDEX_GITHUB_KMS_KEY_VERSION = var.index.github_kms_key_version
+            INDEXER_IMAGE                = var.index.image
             REPOSITORIES                 = join(" ", sort(tolist(var.index.repositories)))
-            SNAPSHOT                     = var.index.snapshot
           }
           content {
             name  = env.key
             value = env.value
           }
-        }
-
-        volume_mounts {
-          name       = "index"
-          mount_path = "/mnt/index"
-        }
-      }
-
-      volumes {
-        name = "index"
-        gcs {
-          bucket        = google_storage_bucket.data["index"].name
-          mount_options = ["uid=100", "gid=101"]
         }
       }
     }
@@ -56,6 +43,50 @@ resource "google_cloud_run_v2_job" "index" {
     google_project_service.run,
     google_kms_crypto_key_iam_member.index_signer,
     google_storage_bucket_iam_member.indexer,
+  ]
+}
+
+locals {
+  enable_scheduler = try(var.index.schedule, null) != null
+}
+
+resource "google_service_account" "scheduler" {
+  count = local.enable_scheduler ? 1 : 0
+
+  account_id = "${var.name}-scheduler"
+
+  depends_on = [google_project_service.foundation]
+}
+
+resource "google_cloud_run_v2_job_iam_member" "scheduler" {
+  count = local.enable_scheduler ? 1 : 0
+
+  location = var.region
+  name     = google_cloud_run_v2_job.index[0].name
+  role     = "roles/run.invoker"
+  member   = google_service_account.scheduler[0].member
+}
+
+resource "google_cloud_scheduler_job" "index" {
+  count = local.enable_scheduler ? 1 : 0
+
+  name      = "${var.name}-index"
+  region    = var.region
+  schedule  = var.index.schedule
+  time_zone = var.index.time_zone
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.index[0].name}:run"
+
+    oauth_token {
+      service_account_email = google_service_account.scheduler[0].email
+    }
+  }
+
+  depends_on = [
+    google_project_service.scheduler,
+    google_cloud_run_v2_job_iam_member.scheduler,
   ]
 }
 
@@ -129,8 +160,8 @@ resource "google_cloud_run_v2_service" "server" {
     containers {
       name    = "zoekt"
       image   = try(var.index.image, "")
-      command = ["/bin/sh", "-c"]
-      args    = [file("${path.module}/scripts/serve-index.sh")]
+      command = ["/usr/local/bin/zoekt-sync"]
+      args    = ["serve"]
 
       resources {
         limits   = { cpu = "1", memory = var.http.zoekt_memory }
@@ -138,8 +169,13 @@ resource "google_cloud_run_v2_service" "server" {
       }
 
       env {
-        name  = "SNAPSHOT"
-        value = try(var.index.snapshot, "")
+        name  = "INDEX_BUCKET"
+        value = google_storage_bucket.data["index"].name
+      }
+
+      env {
+        name  = "ZOEKT_LISTEN"
+        value = "127.0.0.1:6070"
       }
 
       startup_probe {
@@ -148,19 +184,6 @@ resource "google_cloud_run_v2_service" "server" {
         }
         period_seconds    = 5
         failure_threshold = 24
-      }
-
-      volume_mounts {
-        name       = "index"
-        mount_path = "/mnt/index"
-      }
-    }
-
-    volumes {
-      name = "index"
-      gcs {
-        bucket    = google_storage_bucket.data["index"].name
-        read_only = true
       }
     }
 
