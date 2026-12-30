@@ -493,10 +493,12 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 		return errors.New("use distinct Cloud KMS keys for indexing and MCP access")
 	}
 	priorPath := filepath.Join(dir, "deployment.json")
-	if _, err := os.Stat(priorPath); errors.Is(err, os.ErrNotExist) && reduced {
+	_, priorErr := os.Stat(priorPath)
+	hasPrior := priorErr == nil
+	if errors.Is(priorErr, os.ErrNotExist) && reduced {
 		return errors.New("deploy the full index before reindex")
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	} else if priorErr != nil && !errors.Is(priorErr, os.ErrNotExist) {
+		return priorErr
 	}
 	indexApp, err := readJSON[app](filepath.Join(dir, "github-index-app.json"))
 	if err != nil {
@@ -546,8 +548,8 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 	cloud.env["TF_VAR_secrets"] = string(secrets)
 	cloud.env["TF_VAR_iap_client_secret"] = iapOAuth.Web.ClientSecret
 
-	if !reduced {
-		// Create/update the index job first so CURRENT.json exists before the server starts.
+	if !reduced && !hasPrior {
+		// Create the index job first so CURRENT.json exists before the server starts.
 		indexOnly := maps.Clone(base.Cloud)
 		indexOnly["index"] = index
 		indexOnly["http"] = nil
@@ -575,7 +577,7 @@ func deploy(ctx context.Context, dir string, cfg config, cloud, kms *root, base 
 	if err := cloud.apply(ctx, settings, false, deployChanges); err != nil {
 		return err
 	}
-	if reduced {
+	if reduced || hasPrior {
 		out, err = cloud.output(ctx)
 		if err != nil {
 			return err
