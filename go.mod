@@ -2,4 +2,4 @@ module github.com/zoekt-tools/zoekt-deploy
 
 go 1.27.5
 
-require github.com/klauspost/compress v1.19.2
+require github.com/klauspost/compress v1.21.0
