@@ -7,7 +7,7 @@ RUN go mod download
 COPY cmd/scip-build ./cmd/scip-build
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /out/scip-build ./cmd/scip-build
 
-FROM node:22-alpine
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 ARG SCIP_TS_VERSION=0.4.0
 RUN npm install -g "@sourcegraph/scip-typescript@${SCIP_TS_VERSION}" && npm cache clean --force \
     && adduser -D -H -u 65532 builder
