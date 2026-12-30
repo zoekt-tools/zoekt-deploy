@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	defaultListenAddr           = "127.0.0.1:6070"
+	defaultListenAddr           = ":6070"
 	defaultPollInterval         = 30 * time.Second
 	defaultInitialRetryInterval = 2 * time.Second
 )
