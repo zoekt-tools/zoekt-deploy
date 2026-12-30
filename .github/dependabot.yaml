@@ -30,7 +30,7 @@ updates:
           - "*"
 
   - package-ecosystem: gomod
-    directory: /deployments/cloudrun/indexer
+    directory: /indexer
     schedule:
       interval: weekly
     commit-message:
@@ -43,7 +43,7 @@ updates:
           - "*"
 
   - package-ecosystem: docker
-    directory: /deployments/cloudrun/indexer
+    directory: /indexer
     schedule:
       interval: weekly
     commit-message:

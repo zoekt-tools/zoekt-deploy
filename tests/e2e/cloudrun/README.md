@@ -82,11 +82,7 @@ Use the printed client names, redirect URIs, and JSON paths. After you save the 
 e2e deploy
 ```
 
-The command checks for the index in Cloud Storage. If the index job fails, check its Cloud Run logs. After you fix the error, retry with a new snapshot name.
-
-```sh
-e2e deploy --snapshot retry-1
-```
+The command creates the index job, executes it, checks `CURRENT.json` in Cloud Storage, and deploys the MCP service. If the index job fails, check its Cloud Run logs, fix the error, and re-run `e2e deploy`.
 
 1. Run `e2e login owner` and follow the Google sign-in instructions. Run `e2e verify unlinked`. Expect an account-linking prompt.
 2. Run `e2e link owner`. Open the printed URL with the listed Google and GitHub accounts. Run `e2e verify owner`. Expect three repositories.

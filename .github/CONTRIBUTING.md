@@ -14,8 +14,8 @@ Run these checks before you submit a pull request.
 ```sh
 pre-commit run --all-files
 scripts/check-terraform.sh
-go -C deployments/cloudrun/indexer mod verify
-go -C deployments/cloudrun/indexer test ./...
+go -C indexer mod verify
+go -C indexer test ./...
 go test -race ./...
 ```
 

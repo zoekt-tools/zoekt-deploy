@@ -50,7 +50,7 @@ Set `ZOEKT_IMAGE` and `MCP_IMAGE` to source image references with digests. For a
 
 ```sh
 docker buildx build --platform=linux/amd64 --push \
-  --build-arg ZOEKT_IMAGE="$ZOEKT_IMAGE" --tag "$registry/zoekt:release" indexer
+  --build-arg ZOEKT_IMAGE="$ZOEKT_IMAGE" --tag "$registry/zoekt:release" ../../indexer
 crane copy --platform=linux/amd64 "$MCP_IMAGE" "$registry/mcp:release"
 crane digest --platform=linux/amd64 "$registry/zoekt:release"
 crane digest --platform=linux/amd64 "$registry/mcp:release"
@@ -140,13 +140,21 @@ If the OAuth app uses **External** and **Testing**, add the Google accounts to i
 
 ## Index and deploy
 
-Complete the `index` and `http` blocks in `deployment.auto.tfvars`. Set `index.repositories` to 1 to 500 repository names from the same organization. Start with a small repository.
-
-Load the OAuth secrets from the files. Load them again if you open a new shell. Increase `secret_version` when you change a secret in `TF_VAR_secrets`.
+Complete the `index` block in `deployment.auto.tfvars` first, leaving `http` unset. Set `index.repositories` to 1 to 500 repository names from the same organization. Cloud Scheduler runs the index job hourly (`0 * * * *` in `UTC`) by default; override `index.schedule` or `index.time_zone` as needed.
 
 ```sh
 cd deployments/cloudrun
 
+terraform plan -out=deployment.tfplan
+terraform apply deployment.tfplan
+
+gcloud run jobs execute "$(terraform output -raw index_job)" \
+  --region=YOUR_REGION --project=YOUR_PROJECT --wait
+```
+
+Once the initial index job publishes `CURRENT.json`, add the `http` block to `deployment.auto.tfvars` and load the OAuth secrets from the files. Load them again if you open a new shell. Increase `secret_version` when you change a secret in `TF_VAR_secrets`.
+
+```sh
 TF_VAR_secrets=$(jq -cne \
   --slurpfile app "$app_dir/github-app.json" \
   --slurpfile oauth "$app_dir/google-mcp-oauth.json" \
@@ -157,8 +165,6 @@ export TF_VAR_secrets TF_VAR_iap_client_secret
 terraform plan -out=deployment.tfplan
 terraform apply deployment.tfplan
 ```
-
-Terraform waits for the index job before it deploys the MCP service.
 
 ## Connect an MCP client
 
@@ -180,9 +186,14 @@ See the [MCP server reference](https://github.com/zoekt-tools/zoekt-mcp-server/b
 
 ## Update the index
 
-Set `index.snapshot` to a new name for each index update or retry. Check the Cloud Run job logs before you retry.
+Cloud Scheduler triggers the Cloud Run job automatically on `index.schedule` (default `0 * * * *` UTC). The job acquires a lease at `locks/indexer.lock`, skips unchanged repositories, uploads content-addressed shards under `shards/`, atomically updates `CURRENT.json` with a generation precondition, and garbage-collects expired shards after 24 hours. The Zoekt sidecar polls `CURRENT.json` every 30 seconds and hot-reloads updated shards without restarting the service.
 
-Keep the previous snapshots until the new service revision works. To restore a previous repository list, apply it with a new snapshot name.
+To trigger an immediate update after changing `index.repositories` and applying Terraform, run the job manually:
+
+```sh
+gcloud run jobs execute "$(terraform output -raw index_job)" \
+  --region=YOUR_REGION --project=YOUR_PROJECT --wait
+```
 
 ## Remove the stack
 

@@ -12,10 +12,10 @@ existing_apis = [
 #
 # index = {
 #   image                  = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/zoekt@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-#   snapshot               = "initial"
 #   repositories           = ["example"]
 #   github_app_id          = 123456
 #   github_kms_key_version = "projects/your-key-project/locations/global/keyRings/zoekt/cryptoKeys/index-app/cryptoKeyVersions/1"
+#   schedule               = "0 * * * *"
 # }
 #
 # http = {

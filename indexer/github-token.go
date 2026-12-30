@@ -11,66 +11,34 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"os/signal"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := run(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
-
 type appSigner func(context.Context, [sha256.Size]byte) ([]byte, error)
 
-func run(ctx context.Context) error {
-	if len(os.Args) != 1 {
-		return errors.New("usage: github-app-token")
-	}
-	appID, err := strconv.ParseUint(os.Getenv("INDEX_GITHUB_APP_ID"), 10, 64)
-	if err != nil || appID == 0 {
-		return errors.New("set INDEX_GITHUB_APP_ID to a positive GitHub App ID")
-	}
-	repos := strings.Fields(os.Getenv("REPOSITORIES"))
-	if len(repos) == 0 || len(repos) > 500 {
-		return errors.New("set REPOSITORIES to between 1 and 500 repository names")
-	}
-	org := os.Getenv("GITHUB_ORG")
-	if org == "" {
-		return errors.New("set GITHUB_ORG to the GitHub organization login")
-	}
+type githubTokenGrant struct {
+	Token     string
+	ExpiresAt time.Time
+}
 
-	version := os.Getenv("INDEX_GITHUB_KMS_KEY_VERSION")
-	if version == "" {
-		return errors.New("set INDEX_GITHUB_KMS_KEY_VERSION to the index App's Cloud KMS key version")
-	}
+func mintGitHubToken(ctx context.Context, appID uint64, kmsKeyVersion, org string, repos []string) (githubTokenGrant, error) {
 	signCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	sign, err := googleKMSSigner(signCtx, version)
+	sign, err := googleKMSSigner(signCtx, kmsKeyVersion)
 	if err != nil {
-		return err
+		return githubTokenGrant{}, err
 	}
 	jwt, err := appJWT(signCtx, sign, appID, time.Now())
 	if err != nil {
-		return err
+		return githubTokenGrant{}, err
 	}
 	client := &http.Client{
 		Timeout:       20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	token, err := installationToken(ctx, client, "https://api.github.com", jwt, org, repos)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(os.Stdout, token)
-	return err
+	return installationToken(ctx, client, "https://api.github.com", jwt, org, repos)
 }
 
 func appJWT(ctx context.Context, sign appSigner, appID uint64, now time.Time) (string, error) {
@@ -86,16 +54,16 @@ func appJWT(ctx context.Context, sign appSigner, appID uint64, now time.Time) (s
 	return unsigned + "." + encode(sig), nil
 }
 
-func installationToken(ctx context.Context, client *http.Client, api, jwt, org string, repos []string) (string, error) {
+func installationToken(ctx context.Context, client *http.Client, api, jwt, org string, repos []string) (githubTokenGrant, error) {
 	var install struct {
 		ID int64 `json:"id"`
 	}
 	err := githubJSON(ctx, client, http.MethodGet, api+"/orgs/"+url.PathEscape(org)+"/installation", jwt, nil, &install)
 	if err != nil {
-		return "", fmt.Errorf("find the index App installation for %s: %w", org, err)
+		return githubTokenGrant{}, fmt.Errorf("find the index App installation for %s: %w", org, err)
 	}
 	if install.ID <= 0 {
-		return "", errors.New("GitHub did not return an index App installation ID")
+		return githubTokenGrant{}, errors.New("GitHub did not return an index App installation ID")
 	}
 
 	payload := struct {
@@ -104,21 +72,26 @@ func installationToken(ctx context.Context, client *http.Client, api, jwt, org s
 	}{repos, map[string]string{"contents": "read"}}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", err
+		return githubTokenGrant{}, err
 	}
 	var grant struct {
-		Token string `json:"token"`
+		Token     string    `json:"token"`
+		ExpiresAt time.Time `json:"expires_at"`
 	}
 	path := fmt.Sprintf("%s/app/installations/%d/access_tokens", api, install.ID)
 	if err := githubJSON(ctx, client, http.MethodPost, path, jwt, body, &grant); err != nil {
-		return "", fmt.Errorf("request read access to the configured repositories: %w", err)
+		return githubTokenGrant{}, fmt.Errorf("request read access to the configured repositories: %w", err)
 	}
 	if grant.Token == "" || strings.IndexFunc(grant.Token, func(r rune) bool {
 		return r <= ' ' || r == 127
 	}) >= 0 {
-		return "", errors.New("GitHub did not return a valid installation token")
+		return githubTokenGrant{}, errors.New("GitHub did not return a valid installation token")
 	}
-	return grant.Token, nil
+	expiresAt := grant.ExpiresAt
+	if expiresAt.IsZero() {
+		expiresAt = time.Now().Add(50 * time.Minute)
+	}
+	return githubTokenGrant{Token: grant.Token, ExpiresAt: expiresAt}, nil
 }
 
 func githubJSON(ctx context.Context, client *http.Client, method, endpoint, jwt string, body []byte, dst any) error {

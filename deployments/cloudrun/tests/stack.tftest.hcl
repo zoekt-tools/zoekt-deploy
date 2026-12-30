@@ -22,8 +22,8 @@ run "foundation" {
   }
 
   assert {
-    condition     = length(google_cloud_run_v2_service.server) == 0 && length(google_cloud_run_v2_job.index) == 0
-    error_message = "Foundation setup must not start Cloud Run compute."
+    condition     = length(google_cloud_run_v2_service.server) == 0 && length(google_cloud_run_v2_job.index) == 0 && length(google_cloud_scheduler_job.index) == 0
+    error_message = "Foundation setup must not start Cloud Run compute or scheduling."
   }
 
   assert {
@@ -45,7 +45,6 @@ run "disposable_http" {
     disposable = true
     index = {
       image                  = "example.invalid/zoekt@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-      snapshot               = "initial"
       repositories           = ["fixture"]
       github_app_id          = 456
       github_kms_key_version = "projects/key-project/locations/global/keyRings/test/cryptoKeys/index/cryptoKeyVersions/1"
@@ -80,8 +79,8 @@ run "disposable_http" {
   }
 
   assert {
-    condition     = google_cloud_run_v2_job.index[0].run_execution_token == "initial" && !google_cloud_run_v2_job.index[0].deletion_protection
-    error_message = "Run the selected snapshot and permit teardown in a disposable deployment."
+    condition     = !google_cloud_run_v2_job.index[0].deletion_protection && google_cloud_scheduler_job.index[0].paused && google_project_service.scheduler[0].disable_on_destroy
+    error_message = "Permit teardown and pause Cloud Scheduler in a disposable deployment."
   }
 
   assert {
@@ -113,12 +112,73 @@ run "disposable_http" {
   }
 
   assert {
-    condition     = anytrue([for env in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env : env.name == "INDEX_GITHUB_APP_ID" && env.value == "456"])
-    error_message = "Use the index App ID in the job."
+    condition = (
+      google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].command == tolist(["/usr/local/bin/zoekt-sync"]) &&
+      google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].args == tolist(["index"]) &&
+      length(google_cloud_run_v2_job.index[0].template[0].template[0].volumes) == 0 &&
+      anytrue([for env in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env : env.name == "INDEX_GITHUB_APP_ID" && env.value == "456"]) &&
+      anytrue([for env in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env : env.name == "INDEX_GITHUB_KMS_KEY_VERSION" && env.value == var.index.github_kms_key_version]) &&
+      anytrue([for env in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env : env.name == "INDEX_BUCKET" && env.value == "zoekt-123456789012-zoekt-e2e-index"])
+    )
+    error_message = "Run zoekt-sync index with direct GCS access and KMS signing."
   }
 
   assert {
-    condition     = anytrue([for env in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env : env.name == "INDEX_GITHUB_KMS_KEY_VERSION" && env.value == var.index.github_kms_key_version])
-    error_message = "Configure the index job with its KMS key version."
+    condition = (
+      google_cloud_run_v2_service.server[0].template[0].containers[1].command == tolist(["/usr/local/bin/zoekt-sync"]) &&
+      google_cloud_run_v2_service.server[0].template[0].containers[1].args == tolist(["serve"]) &&
+      !anytrue([for v in google_cloud_run_v2_service.server[0].template[0].volumes : v.name == "index"]) &&
+      anytrue([for env in google_cloud_run_v2_service.server[0].template[0].containers[1].env : env.name == "INDEX_BUCKET" && env.value == "zoekt-123456789012-zoekt-e2e-index"])
+    )
+    error_message = "Run zoekt-sync serve with direct read-only GCS polling."
+  }
+}
+
+run "scheduled_production" {
+  command = plan
+
+  variables {
+    index = {
+      image                  = "example.invalid/zoekt@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      repositories           = ["fixture"]
+      github_app_id          = 456
+      github_kms_key_version = "projects/key-project/locations/global/keyRings/test/cryptoKeys/index/cryptoKeyVersions/1"
+    }
+    http = {
+      image                  = "example.invalid/mcp@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      google_client_id       = "mcp.apps.googleusercontent.com"
+      google_web_client_id   = "mcp.apps.googleusercontent.com"
+      allowed_domains        = ["example.org"]
+      github_app_id          = 123
+      github_kms_key_version = "projects/key-project/locations/global/keyRings/test/cryptoKeys/mcp/cryptoKeyVersions/2"
+      github_client_id       = "example-app"
+      iap_client_id          = "iap.apps.googleusercontent.com"
+      iap_members            = ["group:developers@example.org"]
+    }
+    iap_client_secret = "example"
+    secrets = {
+      github-app-secret = "example"
+      google-web-secret = "example"
+    }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_job.index[0].deletion_protection && google_cloud_run_v2_service.server[0].deletion_protection
+    error_message = "Keep deletion protection enabled by default."
+  }
+
+  assert {
+    condition = (
+      google_project_service.scheduler[0].service == "cloudscheduler.googleapis.com" &&
+      !google_project_service.scheduler[0].disable_on_destroy &&
+      google_cloud_scheduler_job.index[0].schedule == "0 * * * *" &&
+      google_cloud_scheduler_job.index[0].time_zone == "UTC" &&
+      !google_cloud_scheduler_job.index[0].paused &&
+      google_cloud_scheduler_job.index[0].http_target[0].http_method == "POST" &&
+      google_cloud_scheduler_job.index[0].http_target[0].uri == "https://run.googleapis.com/v2/projects/zoekt-example/locations/asia-northeast1/jobs/zoekt-index:run" &&
+      google_cloud_run_v2_job_iam_member.scheduler[0].role == "roles/run.invoker" &&
+      google_cloud_run_v2_job_iam_member.scheduler[0].name == "zoekt-index"
+    )
+    error_message = "Schedule the index job with a dedicated least-privilege invoker."
   }
 }

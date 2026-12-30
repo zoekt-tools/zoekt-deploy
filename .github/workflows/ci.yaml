@@ -65,8 +65,8 @@ jobs:
         with:
           cache: false
 
-      - name: Test index authentication
-        working-directory: deployments/cloudrun/indexer
+      - name: Test indexer
+        working-directory: indexer
         run: |
           go mod verify
           go test ./...
@@ -87,8 +87,8 @@ jobs:
         with:
           cache: false
 
-      - name: Check the index authentication helper
-        working-directory: deployments/cloudrun/indexer
+      - name: Check the indexer
+        working-directory: indexer
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       - name: Check the deployment helpers

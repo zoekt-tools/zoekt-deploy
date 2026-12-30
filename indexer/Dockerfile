@@ -5,8 +5,8 @@ ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY github-token.go kms.go ./
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /github-app-token .
+COPY *.go ./
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /zoekt-sync .
 
 FROM ${ZOEKT_IMAGE}
-COPY --from=build /github-app-token /usr/local/bin/github-app-token
+COPY --from=build /zoekt-sync /usr/local/bin/zoekt-sync
