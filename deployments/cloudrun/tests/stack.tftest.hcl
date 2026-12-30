@@ -45,7 +45,6 @@ run "disposable_http" {
     disposable = true
     index = {
       image                  = "example.invalid/zoekt@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-      schedule               = null
       repositories           = ["fixture"]
       github_app_id          = 456
       github_kms_key_version = "projects/key-project/locations/global/keyRings/test/cryptoKeys/index/cryptoKeyVersions/1"
@@ -80,8 +79,8 @@ run "disposable_http" {
   }
 
   assert {
-    condition     = !google_cloud_run_v2_job.index[0].deletion_protection && length(google_cloud_scheduler_job.index) == 0 && length(google_project_service.scheduler) == 0
-    error_message = "Permit teardown and omit Cloud Scheduler when schedule is null."
+    condition     = !google_cloud_run_v2_job.index[0].deletion_protection && google_cloud_scheduler_job.index[0].paused && google_project_service.scheduler[0].disable_on_destroy
+    error_message = "Permit teardown and pause Cloud Scheduler in a disposable deployment."
   }
 
   assert {
@@ -145,7 +144,6 @@ run "scheduled_production" {
       repositories           = ["fixture"]
       github_app_id          = 456
       github_kms_key_version = "projects/key-project/locations/global/keyRings/test/cryptoKeys/index/cryptoKeyVersions/1"
-      schedule               = "0 * * * *"
     }
     http = {
       image                  = "example.invalid/mcp@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -176,6 +174,7 @@ run "scheduled_production" {
       !google_project_service.scheduler[0].disable_on_destroy &&
       google_cloud_scheduler_job.index[0].schedule == "0 * * * *" &&
       google_cloud_scheduler_job.index[0].time_zone == "UTC" &&
+      !google_cloud_scheduler_job.index[0].paused &&
       google_cloud_scheduler_job.index[0].http_target[0].http_method == "POST" &&
       google_cloud_scheduler_job.index[0].http_target[0].uri == "https://run.googleapis.com/v2/projects/zoekt-example/locations/asia-northeast1/jobs/zoekt-index:run" &&
       google_cloud_run_v2_job_iam_member.scheduler[0].role == "roles/run.invoker" &&

@@ -70,7 +70,7 @@ resource "google_project_service" "iap" {
 }
 
 resource "google_project_service" "scheduler" {
-  count = try(var.index.schedule, null) == null || contains(var.existing_apis, "cloudscheduler.googleapis.com") ? 0 : 1
+  count = var.index == null || contains(var.existing_apis, "cloudscheduler.googleapis.com") ? 0 : 1
 
   service                    = "cloudscheduler.googleapis.com"
   disable_on_destroy         = var.disposable

@@ -46,12 +46,8 @@ resource "google_cloud_run_v2_job" "index" {
   ]
 }
 
-locals {
-  enable_scheduler = try(var.index.schedule, null) != null
-}
-
 resource "google_service_account" "scheduler" {
-  count = local.enable_scheduler ? 1 : 0
+  count = var.index == null ? 0 : 1
 
   account_id = "${var.name}-scheduler"
 
@@ -59,7 +55,7 @@ resource "google_service_account" "scheduler" {
 }
 
 resource "google_cloud_run_v2_job_iam_member" "scheduler" {
-  count = local.enable_scheduler ? 1 : 0
+  count = var.index == null ? 0 : 1
 
   location = var.region
   name     = google_cloud_run_v2_job.index[0].name
@@ -68,12 +64,13 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler" {
 }
 
 resource "google_cloud_scheduler_job" "index" {
-  count = local.enable_scheduler ? 1 : 0
+  count = var.index == null ? 0 : 1
 
   name      = "${var.name}-index"
   region    = var.region
   schedule  = var.index.schedule
   time_zone = var.index.time_zone
+  paused    = var.disposable
 
   http_target {
     http_method = "POST"

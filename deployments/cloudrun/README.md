@@ -140,7 +140,7 @@ If the OAuth app uses **External** and **Testing**, add the Google accounts to i
 
 ## Index and deploy
 
-Complete the `index` block in `deployment.auto.tfvars` first, leaving `http` unset. Set `index.repositories` to 1 to 500 repository names from the same organization, and set `index.schedule` to a cron expression (such as `"0 * * * *"`) for automatic updates.
+Complete the `index` block in `deployment.auto.tfvars` first, leaving `http` unset. Set `index.repositories` to 1 to 500 repository names from the same organization. Cloud Scheduler runs the index job hourly (`0 * * * *` in `UTC`) by default; override `index.schedule` or `index.time_zone` as needed.
 
 ```sh
 cd deployments/cloudrun
@@ -186,7 +186,7 @@ See the [MCP server reference](https://github.com/zoekt-tools/zoekt-mcp-server/b
 
 ## Update the index
 
-When `index.schedule` is set, Cloud Scheduler triggers the Cloud Run job automatically on that schedule. The job acquires a lease at `locks/indexer.lock`, skips unchanged repositories, uploads content-addressed shards under `shards/`, atomically updates `CURRENT.json` with a generation precondition, and garbage-collects expired shards after 24 hours. The Zoekt sidecar polls `CURRENT.json` every 30 seconds and hot-reloads updated shards without restarting the service.
+Cloud Scheduler triggers the Cloud Run job automatically on `index.schedule` (default `0 * * * *` UTC). The job acquires a lease at `locks/indexer.lock`, skips unchanged repositories, uploads content-addressed shards under `shards/`, atomically updates `CURRENT.json` with a generation precondition, and garbage-collects expired shards after 24 hours. The Zoekt sidecar polls `CURRENT.json` every 30 seconds and hot-reloads updated shards without restarting the service.
 
 To trigger an immediate update after changing `index.repositories` and applying Terraform, run the job manually:
 

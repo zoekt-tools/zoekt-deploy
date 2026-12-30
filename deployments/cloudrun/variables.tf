@@ -57,7 +57,7 @@ variable "index" {
     repositories           = set(string)
     github_app_id          = number
     github_kms_key_version = string
-    schedule               = optional(string)
+    schedule               = optional(string, "0 * * * *")
     time_zone              = optional(string, "UTC")
     cpu                    = optional(string, "2")
     memory                 = optional(string, "2Gi")
@@ -73,7 +73,7 @@ variable "index" {
   validation {
     condition = var.index == null ? true : (
       can(regex("@sha256:[a-f0-9]{64}$", var.index.image)) &&
-      (var.index.schedule == null || length(trimspace(var.index.schedule)) > 0) &&
+      length(trimspace(var.index.schedule)) > 0 &&
       length(trimspace(var.index.time_zone)) > 0 &&
       var.index.github_app_id > 0 &&
       floor(var.index.github_app_id) == var.index.github_app_id &&
@@ -81,7 +81,7 @@ variable "index" {
       length(var.index.repositories) <= 500 &&
       alltrue([for repo in var.index.repositories : can(regex("^[a-zA-Z0-9_.-]+$", repo)) && !contains([".", ".."], repo)])
     )
-    error_message = "Use a digest-pinned indexer image, a positive GitHub App ID, a valid schedule or null, and 1 to 500 simple repository names."
+    error_message = "Use a digest-pinned indexer image, a positive GitHub App ID, a cron schedule, and 1 to 500 simple repository names."
   }
 }
 
