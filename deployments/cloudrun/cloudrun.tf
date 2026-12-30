@@ -170,11 +170,6 @@ resource "google_cloud_run_v2_service" "server" {
         value = google_storage_bucket.data["index"].name
       }
 
-      env {
-        name  = "ZOEKT_LISTEN"
-        value = "127.0.0.1:6070"
-      }
-
       startup_probe {
         tcp_socket {
           port = 6070

@@ -128,10 +128,9 @@ run "disposable_http" {
       google_cloud_run_v2_service.server[0].template[0].containers[1].command == tolist(["/usr/local/bin/zoekt-sync"]) &&
       google_cloud_run_v2_service.server[0].template[0].containers[1].args == tolist(["serve"]) &&
       !anytrue([for v in google_cloud_run_v2_service.server[0].template[0].volumes : v.name == "index"]) &&
-      anytrue([for env in google_cloud_run_v2_service.server[0].template[0].containers[1].env : env.name == "INDEX_BUCKET" && env.value == "zoekt-123456789012-zoekt-e2e-index"]) &&
-      anytrue([for env in google_cloud_run_v2_service.server[0].template[0].containers[1].env : env.name == "ZOEKT_LISTEN" && env.value == "127.0.0.1:6070"])
+      anytrue([for env in google_cloud_run_v2_service.server[0].template[0].containers[1].env : env.name == "INDEX_BUCKET" && env.value == "zoekt-123456789012-zoekt-e2e-index"])
     )
-    error_message = "Run zoekt-sync serve on loopback with direct read-only GCS polling."
+    error_message = "Run zoekt-sync serve with direct read-only GCS polling."
   }
 }
 

@@ -35,17 +35,13 @@ func runServeCLI(ctx context.Context) error {
 	if bucket == "" {
 		return errors.New("set INDEX_BUCKET to the index Cloud Storage bucket")
 	}
-	listen := strings.TrimSpace(os.Getenv("ZOEKT_LISTEN"))
-	if listen == "" {
-		listen = defaultListenAddr
-	}
 	gcs, err := newGCSClient(ctx, bucket, gcsReadOnlyScope)
 	if err != nil {
 		return err
 	}
 	return runServe(ctx, serveConfig{
 		bucket:               bucket,
-		listenAddr:           listen,
+		listenAddr:           defaultListenAddr,
 		pollInterval:         defaultPollInterval,
 		initialRetryInterval: defaultInitialRetryInterval,
 		webserverBin:         "zoekt-webserver",
