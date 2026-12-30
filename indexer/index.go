@@ -263,7 +263,7 @@ func indexAndUploadRepo(ctx context.Context, gcs *gcsClient, indexer repoIndexer
 		}
 		_, uploadErr := gcs.put(ctx, objName, "application/octet-stream", f, ls.size, &zero)
 		closeErr := f.Close()
-		if uploadErr == nil {
+		if uploadErr == nil && !errors.Is(closeErr, os.ErrClosed) {
 			uploadErr = closeErr
 		}
 		if uploadErr != nil && !errors.Is(uploadErr, errPreconditionFailed) {

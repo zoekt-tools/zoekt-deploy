@@ -52,6 +52,9 @@ func newFakeGCS(t *testing.T, bucket string, now func() time.Time) (*fakeGCS, *g
 	}
 	client := &gcsClient{
 		hc: &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+			if req.Body != nil {
+				defer req.Body.Close()
+			}
 			rec := httptest.NewRecorder()
 			f.handle(rec, req)
 			return rec.Result(), nil
