@@ -141,3 +141,48 @@ variable "iap_client_secret" {
   sensitive   = true
   default     = null
 }
+
+variable "scip" {
+  description = "Optional central 2-stage pull SCIP auto-indexing configuration."
+  type = object({
+    builders          = map(string)
+    dispatch_schedule = optional(string, "*/30 * * * *")
+    compact_schedule  = optional(string, "*/10 * * * *")
+    time_zone         = optional(string, "UTC")
+    max_concurrency   = optional(number, 5)
+    builder_cpu       = optional(string, "2")
+    builder_memory    = optional(string, "4Gi")
+    builder_timeout   = optional(string, "900s")
+    compact_cpu       = optional(string, "2")
+    compact_memory    = optional(string, "4Gi")
+    compact_timeout   = optional(string, "600s")
+    poll_interval     = optional(string, "1m")
+    cache_bytes       = optional(number, 33554432)
+  })
+  default = null
+
+  validation {
+    condition = var.scip == null ? true : (
+      length(var.scip.builders) > 0 &&
+      alltrue([for lang, img in var.scip.builders :
+        contains(["go", "typescript", "python", "rust", "java"], lang) &&
+        can(regex("@sha256:[a-f0-9]{64}$", img))
+      ])
+    )
+    error_message = "Set scip.builders to a non-empty map of supported languages (go, typescript, python, rust, java) to digest-pinned container images."
+  }
+
+  validation {
+    condition = var.scip == null ? true : (
+      length(trimspace(var.scip.dispatch_schedule)) > 0 &&
+      length(trimspace(var.scip.compact_schedule)) > 0 &&
+      length(trimspace(var.scip.time_zone)) > 0 &&
+      length(trimspace(var.scip.poll_interval)) > 0 &&
+      var.scip.max_concurrency >= 1 &&
+      floor(var.scip.max_concurrency) == var.scip.max_concurrency &&
+      var.scip.cache_bytes >= 0 &&
+      floor(var.scip.cache_bytes) == var.scip.cache_bytes
+    )
+    error_message = "Set valid non-empty SCIP schedules, time_zone, poll_interval, a positive integer max_concurrency, and a non-negative integer cache_bytes."
+  }
+}

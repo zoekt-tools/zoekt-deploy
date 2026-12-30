@@ -21,7 +21,7 @@ resource "google_secret_manager_secret_version" "runtime" {
   for_each = local.server_secrets
 
   secret = google_secret_manager_secret.runtime[each.key].id
-  secret_data = each.key == "server-config" ? yamlencode({
+  secret_data = each.key == "server-config" ? yamlencode(merge({
     version = 1
     zoekt   = { address = "127.0.0.1:6070" }
     listen = {
@@ -64,7 +64,17 @@ resource "google_secret_manager_secret_version" "runtime" {
         }
       }
     }
-  }) : null
+    }, var.scip == null ? {} : {
+    scip = {
+      source = {
+        dir = {
+          path         = "/mnt/index/scip"
+          pollInterval = var.scip.poll_interval
+        }
+      }
+      cacheBytes = var.scip.cache_bytes
+    }
+  })) : null
   secret_data_wo         = each.key == "server-config" ? null : var.secrets[each.key]
   secret_data_wo_version = each.key == "server-config" ? null : var.secret_version
 
