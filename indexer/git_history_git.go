@@ -57,7 +57,7 @@ func parseHistoryRefs(data []byte, advertised bool) (historyRefs, error) {
 				return historyRefs{}, errors.New("invalid git HEAD record")
 			}
 		case strings.HasPrefix(name, "refs/tags/") && strings.HasSuffix(name, "^{}"):
-			// Compare the tag object itself. Its peeled target follows from it.
+			// Ignore the peeled ref. Git derives its target from the tag object.
 		case strings.HasPrefix(name, "refs/heads/") || strings.HasPrefix(name, "refs/tags/"):
 			if !validHistoryRef(name) || !historyOID.MatchString(value) || seen[name] {
 				return historyRefs{}, errors.New("invalid or duplicate git ref")

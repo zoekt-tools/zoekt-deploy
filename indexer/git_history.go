@@ -329,8 +329,8 @@ func collectHistoryGarbage(ctx context.Context, gcs *gcsClient, current historyM
 		marker, ok := retired[id]
 		switch {
 		case !ok:
-			// The clock starts when GC first sees this generation retired.
-			// A crash after swapping CURRENT cannot shorten the grace period.
+			// Start the grace period when GC first finds a manifest that CURRENT.json no longer names.
+			// A crash after the CURRENT.json update cannot shorten this period.
 			zero := int64(0)
 			if _, err := gcs.put(ctx, historyRetiredPrefix+id, "application/octet-stream", bytes.NewReader(nil), 0, &zero); err != nil &&
 				!errors.Is(err, errPreconditionFailed) {

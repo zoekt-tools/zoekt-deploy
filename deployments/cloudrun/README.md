@@ -73,11 +73,15 @@ Use the digest reference that ko prints for `MCP_IMAGE` in the deployment, or `m
 
 ## Enable Git history
 
-Use versions of the indexer and MCP images that support Git history, then set `git_history = {}` in the deployment variables. With `http` configured, the MCP container mounts the dedicated history bucket read-only at `/mnt/git-history`. The GitHub contents permission stays with the indexer App.
+Select indexer and MCP images that support Git history. Set `git_history = {}` in the deployment variables. If you configure `http`, the MCP container mounts the Git history bucket at `/mnt/git-history` with read-only access. The indexer App has the GitHub `contents: read` permission.
 
-The scheduled index job detects changes to branches and tags, including changes that leave the default branch at the same commit. It publishes immutable bare repositories under `repos/<githubRepoID>/<snapshotID>.git/` and replaces `CURRENT.json` after upload. An MCP service can start before the first history catalog is available. Git history polls every minute by default.
+The scheduled index job checks branches and tags even when the default branch still points to the same commit. The job uploads immutable bare repositories under `repos/<githubRepoID>/<snapshotID>.git/`. It replaces `CURRENT.json` after the uploads succeed.
 
-The job keeps replaced generations for at least 24 hours after retirement, then removes unreferenced snapshots. Production buckets also retain soft-deleted data for seven days. Size storage for the frequency of ref updates and the size of the full pack. Each published snapshot is capped at 256 MiB. The index job logs larger snapshots and continues indexing their default branches.
+The MCP service can start before the index job publishes the first catalog. By default, the service checks `CURRENT.json` once a minute.
+
+The index job keeps retired generations for at least 24 hours. It then deletes snapshots that no retained catalog references. In production buckets, GCS retains soft-deleted objects for seven days. Estimate storage from the full pack size and how often refs change.
+
+The index job limits each published snapshot to 256 MiB. If a snapshot exceeds the limit, the job logs it and continues to index the default branch.
 
 ## Register the GitHub Apps
 
