@@ -258,6 +258,9 @@ run "scip_enabled" {
       builders = {
         go         = "example.invalid/scip-builder-go@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         typescript = "example.invalid/scip-builder-ts@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        python     = "example.invalid/scip-builder-python@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        rust       = "example.invalid/scip-builder-rust@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        java       = "example.invalid/scip-builder-java@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       }
     }
     iap_client_secret = "example"
@@ -284,12 +287,11 @@ run "scip_enabled" {
   assert {
     condition = (
       google_service_account.scip_builder[0].account_id == "zoekt-scip-builder" &&
-      google_cloud_run_v2_job.scip_build["go"].template[0].template[0].service_account == google_service_account.scip_builder[0].email &&
-      google_cloud_run_v2_job.scip_build["go"].template[0].template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2" &&
-      google_cloud_run_v2_job.scip_build["go"].template[0].template[0].max_retries == 0 &&
-      google_cloud_run_v2_job.scip_build["typescript"].template[0].template[0].service_account == google_service_account.scip_builder[0].email &&
-      google_cloud_run_v2_job.scip_build["typescript"].template[0].template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2" &&
-      google_cloud_run_v2_job.scip_build["typescript"].template[0].template[0].max_retries == 0 &&
+      alltrue([for lang in ["go", "typescript", "python", "rust", "java"] :
+        google_cloud_run_v2_job.scip_build[lang].template[0].template[0].service_account == google_service_account.scip_builder[0].email &&
+        google_cloud_run_v2_job.scip_build[lang].template[0].template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2" &&
+        google_cloud_run_v2_job.scip_build[lang].template[0].template[0].max_retries == 0
+      ]) &&
       google_kms_crypto_key_iam_member.index_signer[0].member != google_service_account.scip_builder[0].member &&
       google_kms_crypto_key_iam_member.server_signer[0].member != google_service_account.scip_builder[0].member &&
       google_storage_bucket_iam_member.indexer.member != google_service_account.scip_builder[0].member &&
@@ -317,8 +319,9 @@ run "scip_enabled" {
     condition = (
       google_storage_bucket_iam_member.indexer_scip_staging[0].role == "roles/storage.objectUser" &&
       google_service_account_iam_member.indexer_sign_urls[0].role == "roles/iam.serviceAccountTokenCreator" &&
-      google_cloud_run_v2_job_iam_member.indexer_run_builders["go"].role == "roles/run.developer" &&
-      google_cloud_run_v2_job_iam_member.indexer_run_builders["typescript"].role == "roles/run.developer"
+      alltrue([for lang in ["go", "typescript", "python", "rust", "java"] :
+        google_cloud_run_v2_job_iam_member.indexer_run_builders[lang].role == "roles/run.developer"
+      ])
     )
     error_message = "Grant indexer staging write, self signBlob, and builder job runWithOverrides IAM."
   }
@@ -328,7 +331,12 @@ run "scip_enabled" {
       google_cloud_run_v2_job.scip_dispatch[0].template[0].template[0].containers[0].command == tolist(["/usr/local/bin/zoekt-sync"]) &&
       google_cloud_run_v2_job.scip_dispatch[0].template[0].template[0].containers[0].args == tolist(["scip-dispatch"]) &&
       anytrue([for e in google_cloud_run_v2_job.scip_dispatch[0].template[0].template[0].containers[0].env :
-        e.name == "SCIP_BUILD_JOBS_JSON" && jsondecode(e.value).go == "zoekt-scip-build-go" && jsondecode(e.value).typescript == "zoekt-scip-build-typescript"
+        e.name == "SCIP_BUILD_JOBS_JSON" &&
+        jsondecode(e.value).go == "zoekt-scip-build-go" &&
+        jsondecode(e.value).typescript == "zoekt-scip-build-typescript" &&
+        jsondecode(e.value).python == "zoekt-scip-build-python" &&
+        jsondecode(e.value).rust == "zoekt-scip-build-rust" &&
+        jsondecode(e.value).java == "zoekt-scip-build-java"
       ]) &&
       anytrue([for e in google_cloud_run_v2_job.scip_dispatch[0].template[0].template[0].containers[0].env :
         e.name == "SCIP_STAGING_BUCKET" && e.value == "zoekt-123456789012-zoekt-scip-staging"

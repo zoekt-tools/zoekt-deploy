@@ -34,6 +34,9 @@ existing_apis = [
 #   builders = {
 #     go         = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-go@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 #     typescript = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-typescript@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#     python     = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-python@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#     rust       = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-rust@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#     java       = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-java@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 #   }
 #   dispatch_schedule = "*/30 * * * *"
 #   compact_schedule  = "*/10 * * * *"
