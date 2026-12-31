@@ -21,3 +21,15 @@ output "links_bucket" {
 output "probe_account" {
   value = try(google_service_account.iap_probe[0].email, null)
 }
+
+output "scip_staging_bucket" {
+  value = try(google_storage_bucket.scip_staging[0].name, null)
+}
+
+output "scip_dispatch_job" {
+  value = try(google_cloud_run_v2_job.scip_dispatch[0].name, null)
+}
+
+output "scip_compact_job" {
+  value = try(google_cloud_run_v2_job.scip_compact[0].name, null)
+}

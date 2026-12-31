@@ -24,6 +24,7 @@ type leaseLock struct {
 
 type indexLock struct {
 	gcs        *gcsClient
+	object     string
 	owner      string
 	lease      time.Duration
 	renewEvery time.Duration
@@ -36,8 +37,13 @@ type indexLock struct {
 }
 
 func newIndexLock(gcs *gcsClient, owner string, lease, renewEvery time.Duration, now func() time.Time) *indexLock {
+	return newObjectLock(gcs, lockObject, owner, lease, renewEvery, now)
+}
+
+func newObjectLock(gcs *gcsClient, object, owner string, lease, renewEvery time.Duration, now func() time.Time) *indexLock {
 	return &indexLock{
 		gcs:        gcs,
+		object:     object,
 		owner:      owner,
 		lease:      lease,
 		renewEvery: renewEvery,
@@ -58,7 +64,7 @@ func (l *indexLock) acquire(ctx context.Context) (acquired bool, holder string, 
 		}
 
 		zero := int64(0)
-		meta, err := l.gcs.put(ctx, lockObject, "application/json", bytes.NewReader(payload), int64(len(payload)), &zero)
+		meta, err := l.gcs.put(ctx, l.object, "application/json", bytes.NewReader(payload), int64(len(payload)), &zero)
 		if err == nil {
 			l.mu.Lock()
 			l.gen, l.expiresAt = meta.Generation, now.Add(l.lease)
@@ -69,7 +75,7 @@ func (l *indexLock) acquire(ctx context.Context) (acquired bool, holder string, 
 			return false, "", fmt.Errorf("acquire lock: %w", err)
 		}
 
-		data, existingMeta, err := l.gcs.get(ctx, lockObject, "")
+		data, existingMeta, err := l.gcs.get(ctx, l.object, "")
 		if errors.Is(err, errNotFound) {
 			continue
 		}
@@ -83,7 +89,7 @@ func (l *indexLock) acquire(ctx context.Context) (acquired bool, holder string, 
 		}
 
 		gen := existingMeta.Generation
-		meta, err = l.gcs.put(ctx, lockObject, "application/json", bytes.NewReader(payload), int64(len(payload)), &gen)
+		meta, err = l.gcs.put(ctx, l.object, "application/json", bytes.NewReader(payload), int64(len(payload)), &gen)
 		if err == nil {
 			l.mu.Lock()
 			l.gen, l.expiresAt = meta.Generation, now.Add(l.lease)
@@ -125,7 +131,7 @@ func (l *indexLock) startRenewal(ctx context.Context, cancel context.CancelFunc)
 				if err != nil {
 					continue
 				}
-				meta, err := l.gcs.put(ctx, lockObject, "application/json", bytes.NewReader(payload), int64(len(payload)), &gen)
+				meta, err := l.gcs.put(ctx, l.object, "application/json", bytes.NewReader(payload), int64(len(payload)), &gen)
 				if err == nil {
 					l.mu.Lock()
 					l.gen, l.expiresAt = meta.Generation, now.Add(l.lease)
@@ -162,7 +168,7 @@ func (l *indexLock) release() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := l.gcs.delete(ctx, lockObject, &gen); err != nil &&
+	if err := l.gcs.delete(ctx, l.object, &gen); err != nil &&
 		!errors.Is(err, errNotFound) && !errors.Is(err, errPreconditionFailed) {
 		fmt.Fprintf(os.Stderr, "warning: release lock: %v\n", err)
 	}

@@ -20,14 +20,16 @@ func main() {
 
 func runMain(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: zoekt-sync {index|serve}")
+		return errors.New("usage: zoekt-sync {index|serve|scip-dispatch}")
 	}
 	switch args[0] {
 	case "index":
 		return runIndexCLI(ctx)
 	case "serve":
 		return runServeCLI(ctx)
+	case "scip-dispatch":
+		return runSCIPDispatchCLI(ctx)
 	default:
-		return fmt.Errorf("unknown subcommand %q (expected index or serve)", args[0])
+		return fmt.Errorf("unknown subcommand %q (expected index, serve, or scip-dispatch)", args[0])
 	}
 }

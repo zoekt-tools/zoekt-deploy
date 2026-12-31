@@ -152,6 +152,14 @@ resource "google_cloud_run_v2_service" "server" {
           mount_path = "/secrets/${volume_mounts.key}"
         }
       }
+
+      dynamic "volume_mounts" {
+        for_each = var.scip == null ? [] : ["scip-index"]
+        content {
+          name       = volume_mounts.value
+          mount_path = "/mnt/index"
+        }
+      }
     }
 
     containers {
@@ -189,6 +197,18 @@ resource "google_cloud_run_v2_service" "server" {
             version = google_secret_manager_secret_version.runtime[volumes.key].version
             path    = "value"
           }
+        }
+      }
+    }
+
+    dynamic "volumes" {
+      for_each = var.scip == null ? [] : ["scip-index"]
+      content {
+        name = volumes.value
+        gcs {
+          bucket        = google_storage_bucket.data["index"].name
+          read_only     = true
+          mount_options = ["implicit-dirs", "metadata-cache-ttl-secs=30"]
         }
       }
     }

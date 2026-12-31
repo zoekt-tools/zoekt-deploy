@@ -29,3 +29,13 @@ existing_apis = [
 #   iap_client_id          = "iap-client.apps.googleusercontent.com"
 #   iap_members            = ["group:developers@example.org"]
 # }
+#
+# scip = {
+#   builders = {
+#     go         = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-go@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#     typescript = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-typescript@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#   }
+#   dispatch_schedule = "*/30 * * * *"
+#   compact_schedule  = "*/10 * * * *"
+#   max_concurrency   = 5
+# }
