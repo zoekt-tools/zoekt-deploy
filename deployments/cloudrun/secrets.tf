@@ -74,6 +74,11 @@ resource "google_secret_manager_secret_version" "runtime" {
       }
       cacheBytes = var.scip.cache_bytes
     }
+    }, var.git_history == null ? {} : {
+    gitHistory = {
+      path         = "/mnt/git-history"
+      pollInterval = var.git_history.poll_interval
+    }
   })) : null
   secret_data_wo         = each.key == "server-config" ? null : var.secrets[each.key]
   secret_data_wo_version = each.key == "server-config" ? null : var.secret_version

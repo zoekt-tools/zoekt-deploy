@@ -35,6 +35,15 @@ run "foundation" {
     condition     = alltrue([for bucket in google_storage_bucket.data : !bucket.force_destroy && bucket.soft_delete_policy[0].retention_duration_seconds > 0])
     error_message = "Retain bucket data by default."
   }
+
+  assert {
+    condition = (
+      length(google_storage_bucket.git_history) == 0 &&
+      length(google_storage_bucket_iam_member.git_history_indexer) == 0 &&
+      length(google_storage_bucket_iam_member.git_history_server) == 0
+    )
+    error_message = "Git history must be opt-in."
+  }
 }
 
 run "disposable_http" {
@@ -254,6 +263,7 @@ run "scip_enabled" {
       iap_client_id          = "iap.apps.googleusercontent.com"
       iap_members            = ["group:developers@example.org"]
     }
+    git_history = {}
     scip = {
       builders = {
         go         = "example.invalid/scip-builder-go@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -400,5 +410,46 @@ run "scip_enabled" {
       output.scip_compact_job == "zoekt-scip-compact"
     )
     error_message = "Schedule scip-dispatch and scip-compact with least-privilege invoker bindings and expose outputs."
+  }
+
+  assert {
+    condition = (
+      google_storage_bucket.git_history[0].name == "zoekt-123456789012-zoekt-git-history" &&
+      google_storage_bucket.git_history[0].uniform_bucket_level_access &&
+      google_storage_bucket.git_history[0].public_access_prevention == "enforced" &&
+      google_storage_bucket_iam_member.git_history_indexer[0].role == "roles/storage.objectUser" &&
+      google_storage_bucket_iam_member.git_history_indexer[0].member == google_service_account.runtime["indexer"].member &&
+      google_storage_bucket_iam_member.git_history_server[0].role == "roles/storage.objectViewer" &&
+      google_storage_bucket_iam_member.git_history_server[0].member == google_service_account.runtime["server"].member
+    )
+    error_message = "Use a separate private Git history bucket with writer IAM only for indexer."
+  }
+
+  assert {
+    condition = (
+      anytrue([for v in google_cloud_run_v2_service.server[0].template[0].volumes :
+        v.name == "git-history" && v.gcs[0].bucket == google_storage_bucket.git_history[0].name &&
+        v.gcs[0].read_only && contains(v.gcs[0].mount_options, "metadata-cache-ttl-secs=30")
+      ]) &&
+      anytrue([for m in google_cloud_run_v2_service.server[0].template[0].containers[0].volume_mounts :
+        m.name == "git-history" && m.mount_path == "/mnt/git-history"
+      ]) &&
+      yamldecode(nonsensitive(google_secret_manager_secret_version.runtime["server-config"].secret_data)).gitHistory == {
+        path = "/mnt/git-history", pollInterval = "1m"
+      }
+    )
+    error_message = "Mount Git history read-only on the MCP container and set its YAML configuration."
+  }
+
+  assert {
+    condition = (
+      anytrue([for e in google_cloud_run_v2_job.index[0].template[0].template[0].containers[0].env :
+        e.name == "GIT_HISTORY_BUCKET" && e.value == google_storage_bucket.git_history[0].name
+      ]) &&
+      anytrue([for v in google_cloud_run_v2_job.index[0].template[0].template[0].volumes :
+        v.name == "git-history-work" && v.empty_dir[0].size_limit == "768Mi"
+      ])
+    )
+    error_message = "Publish history from the index job with bounded scratch space."
   }
 }

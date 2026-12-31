@@ -71,6 +71,14 @@ Install [ko](https://ko.build/). Set `server_checkout` to a checkout that includ
 
 Use the digest reference that ko prints for `MCP_IMAGE` in the deployment, or `mcp_source` in an E2E run.
 
+## Enable Git history
+
+Use versions of the indexer and MCP images that support Git history, then set `git_history = {}` in the deployment variables. With `http` configured, the MCP container mounts the dedicated history bucket read-only at `/mnt/git-history`. The GitHub contents permission stays with the indexer App.
+
+The scheduled index job detects changes to branches and tags, including changes that leave the default branch at the same commit. It publishes immutable bare repositories under `repos/<githubRepoID>/<snapshotID>.git/` and replaces `CURRENT.json` after upload. An MCP service can start before the first history catalog is available. Git history polls every minute by default.
+
+The job keeps replaced generations for at least 24 hours after retirement, then removes unreferenced snapshots. Production buckets also retain soft-deleted data for seven days. Size storage for the frequency of ref updates and the size of the full pack. Each published snapshot is capped at 256 MiB. The index job logs larger snapshots and continues indexing their default branches.
+
 ## Register the GitHub Apps
 
 Set `github_org` to the GitHub organization login. Return to the repository root. Run the commands one at a time.
