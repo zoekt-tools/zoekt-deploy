@@ -71,6 +71,18 @@ Install [ko](https://ko.build/). Set `server_checkout` to a checkout that includ
 
 Use the digest reference that ko prints for `MCP_IMAGE` in the deployment, or `mcp_source` in an E2E run.
 
+## Enable Git history
+
+Select indexer and MCP images that support Git history. Set `git_history = {}` in the deployment variables. If you configure `http`, the MCP container mounts the Git history bucket at `/mnt/git-history` with read-only access. The indexer App has the GitHub `contents: read` permission.
+
+The scheduled index job checks branches and tags even when the default branch still points to the same commit. The job uploads immutable bare repositories under `repos/<githubRepoID>/<snapshotID>.git/`. It replaces `CURRENT.json` after the uploads succeed.
+
+The MCP service can start before the index job publishes the first catalog. By default, the service checks `CURRENT.json` once a minute.
+
+The index job keeps retired generations for at least 24 hours. It then deletes snapshots that no retained catalog references. In production buckets, GCS retains soft-deleted objects for seven days. Estimate storage from the full pack size and how often refs change.
+
+The index job limits each published snapshot to 256 MiB. If a snapshot exceeds the limit, the job logs it and continues to index the default branch.
+
 ## Register the GitHub Apps
 
 Set `github_org` to the GitHub organization login. Return to the repository root. Run the commands one at a time.

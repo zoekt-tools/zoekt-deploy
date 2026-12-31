@@ -22,17 +22,39 @@ resource "google_cloud_run_v2_job" "index" {
         }
 
         dynamic "env" {
-          for_each = {
+          for_each = merge({
             GITHUB_ORG                   = var.github_org
             INDEX_BUCKET                 = google_storage_bucket.data["index"].name
             INDEX_GITHUB_APP_ID          = tostring(var.index.github_app_id)
             INDEX_GITHUB_KMS_KEY_VERSION = var.index.github_kms_key_version
             INDEXER_IMAGE                = var.index.image
             REPOSITORIES                 = join(" ", sort(tolist(var.index.repositories)))
-          }
+            }, var.git_history == null ? {} : {
+            GIT_HISTORY_BUCKET   = google_storage_bucket.git_history[0].name
+            GIT_HISTORY_WORK_DIR = "/mnt/git-history-work"
+          })
           content {
             name  = env.key
             value = env.value
+          }
+        }
+
+        dynamic "volume_mounts" {
+          for_each = var.git_history == null ? [] : ["git-history-work"]
+          content {
+            name       = volume_mounts.value
+            mount_path = "/mnt/git-history-work"
+          }
+        }
+      }
+
+      dynamic "volumes" {
+        for_each = var.git_history == null ? [] : ["git-history-work"]
+        content {
+          name = volumes.value
+          empty_dir {
+            medium     = "MEMORY"
+            size_limit = "768Mi"
           }
         }
       }
@@ -43,6 +65,7 @@ resource "google_cloud_run_v2_job" "index" {
     google_project_service.run,
     google_kms_crypto_key_iam_member.index_signer,
     google_storage_bucket_iam_member.indexer,
+    google_storage_bucket_iam_member.git_history_indexer,
   ]
 }
 
@@ -160,6 +183,14 @@ resource "google_cloud_run_v2_service" "server" {
           mount_path = "/mnt/index"
         }
       }
+
+      dynamic "volume_mounts" {
+        for_each = var.git_history == null ? [] : ["git-history"]
+        content {
+          name       = volume_mounts.value
+          mount_path = "/mnt/git-history"
+        }
+      }
     }
 
     containers {
@@ -212,6 +243,18 @@ resource "google_cloud_run_v2_service" "server" {
         }
       }
     }
+
+    dynamic "volumes" {
+      for_each = var.git_history == null ? [] : ["git-history"]
+      content {
+        name = volumes.value
+        gcs {
+          bucket        = google_storage_bucket.git_history[0].name
+          read_only     = true
+          mount_options = ["implicit-dirs", "metadata-cache-ttl-secs=30"]
+        }
+      }
+    }
   }
 
   lifecycle {
@@ -238,6 +281,7 @@ resource "google_cloud_run_v2_service" "server" {
     google_kms_crypto_key_iam_member.server_signer,
     google_secret_manager_secret_iam_member.runtime,
     google_storage_bucket_iam_member.server,
+    google_storage_bucket_iam_member.git_history_server,
   ]
 }
 

@@ -222,10 +222,11 @@ func (f *fakeGCS) hasObject(name string) bool {
 }
 
 type fakeRepoState struct {
-	branch string
-	commit string
-	shards map[string][]byte
-	err    error
+	advertisedCommit string
+	branch           string
+	commit           string
+	shards           map[string][]byte
+	err              error
 }
 
 type fakeRepoIndexer struct {
@@ -245,10 +246,13 @@ func (f *fakeRepoIndexer) head(_ context.Context, _, repo string) (string, strin
 	if state.err != nil {
 		return "", "", state.err
 	}
+	if state.advertisedCommit != "" {
+		return state.branch, state.advertisedCommit, nil
+	}
 	return state.branch, state.commit, nil
 }
 
-func (f *fakeRepoIndexer) indexRepo(_ context.Context, _, repo, _, workDir string) ([]localShard, error) {
+func (f *fakeRepoIndexer) indexRepo(_ context.Context, _, repo, _, workDir, _ string) (localRepoIndex, error) {
 	f.mu.Lock()
 	hook := f.beforeIndex
 	state := f.repos[repo]
@@ -262,13 +266,13 @@ func (f *fakeRepoIndexer) indexRepo(_ context.Context, _, repo, _, workDir strin
 		hook(repo)
 	}
 	if state.err != nil {
-		return nil, state.err
+		return localRepoIndex{}, state.err
 	}
 	var out []localShard
 	for filename, content := range state.shards {
 		p := filepath.Join(workDir, filename)
 		if err := os.WriteFile(p, content, 0o600); err != nil {
-			return nil, err
+			return localRepoIndex{}, err
 		}
 		sum := sha256.Sum256(content)
 		out = append(out, localShard{
@@ -278,7 +282,7 @@ func (f *fakeRepoIndexer) indexRepo(_ context.Context, _, repo, _, workDir strin
 			size:     int64(len(content)),
 		})
 	}
-	return out, nil
+	return localRepoIndex{commit: state.commit, shards: out}, nil
 }
 
 func TestManifestValidation(t *testing.T) {
@@ -404,6 +408,37 @@ func TestLockRenewalCancelsOnLoss(t *testing.T) {
 	case <-runCtx.Done():
 	case <-time.After(2 * time.Second):
 		t.Fatal("expected lost lock renewal to cancel run context")
+	}
+}
+
+func TestRunIndexPublishesFetchedRevision(t *testing.T) {
+	t.Parallel()
+	_, gcs := newFakeGCS(t, "index", nil)
+	cfg := indexConfig{
+		bucket: "index", githubOrg: "example-org", repos: []string{"alpha"},
+		owner: "exec", lockLease: time.Minute, lockRenew: time.Second,
+		gcGracePeriod: time.Hour, now: time.Now,
+	}
+	fetched := strings.Repeat("b", 40)
+	idx := &fakeRepoIndexer{repos: map[string]fakeRepoState{
+		"alpha": {
+			branch: "main", advertisedCommit: strings.Repeat("a", 40), commit: fetched,
+			shards: map[string][]byte{"alpha.zoekt": []byte("new tree")},
+		},
+	}}
+	if err := runIndex(t.Context(), cfg, gcs, idx); err != nil {
+		t.Fatal(err)
+	}
+	data, _, err := gcs.get(t.Context(), currentObject, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Repos[0].Commit != fetched {
+		t.Fatalf("published commit %s, want the fetched commit %s", got.Repos[0].Commit, fetched)
 	}
 }
 

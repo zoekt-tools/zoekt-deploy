@@ -30,6 +30,8 @@ existing_apis = [
 #   iap_members            = ["group:developers@example.org"]
 # }
 #
+# git_history = {}
+#
 # scip = {
 #   builders = {
 #     go         = "asia-northeast1-docker.pkg.dev/your-project-id/zoekt-images/scip-builder-go@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

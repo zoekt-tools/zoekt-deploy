@@ -142,6 +142,24 @@ variable "iap_client_secret" {
   default     = null
 }
 
+variable "git_history" {
+  description = "Enable Git history snapshots and the read-only MCP mount."
+  type = object({
+    poll_interval = optional(string, "1m")
+  })
+  default = null
+
+  validation {
+    condition     = var.git_history == null || var.index != null
+    error_message = "Set index before enabling git_history."
+  }
+
+  validation {
+    condition     = var.git_history == null ? true : can(regex("^([1-5]m|[1-9][0-9]?s|[12][0-9]{2}s|300s)$", var.git_history.poll_interval))
+    error_message = "Set git_history.poll_interval to a whole number of seconds or minutes between 1s and 5m."
+  }
+}
+
 variable "scip" {
   description = "Optional central 2-stage pull SCIP auto-indexing configuration."
   type = object({
