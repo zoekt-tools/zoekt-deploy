@@ -296,6 +296,7 @@ run "scip_enabled" {
       alltrue([for m in google_storage_bucket_iam_member.server : m.member != google_service_account.scip_builder[0].member]) &&
       google_storage_bucket_iam_member.indexer_scip_staging[0].member != google_service_account.scip_builder[0].member &&
       google_storage_bucket_iam_member.scip_compact_staging[0].member != google_service_account.scip_builder[0].member &&
+      google_storage_bucket_iam_member.scip_compact_index_list[0].member != google_service_account.scip_builder[0].member &&
       google_storage_bucket_iam_member.scip_compact_index[0].member != google_service_account.scip_builder[0].member &&
       alltrue([for m in google_secret_manager_secret_iam_member.runtime : m.member != google_service_account.scip_builder[0].member])
     )
@@ -305,10 +306,11 @@ run "scip_enabled" {
   assert {
     condition = (
       google_storage_bucket_iam_member.scip_compact_staging[0].role == "roles/storage.objectViewer" &&
+      google_storage_bucket_iam_member.scip_compact_index_list[0].role == "roles/storage.legacyBucketReader" &&
       google_storage_bucket_iam_member.scip_compact_index[0].role == "roles/storage.objectUser" &&
       google_storage_bucket_iam_member.scip_compact_index[0].condition[0].expression == "resource.name.startsWith(\"projects/_/buckets/zoekt-123456789012-zoekt-index/objects/scip/\")"
     )
-    error_message = "Restrict scip-compact to read-only staging and scip/ prefix writes on the index bucket."
+    error_message = "Restrict scip-compact to read-only staging, bucket list for GCS FUSE mount, and scip/ prefix writes on the index bucket."
   }
 
   assert {

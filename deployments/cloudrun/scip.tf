@@ -168,6 +168,14 @@ resource "google_storage_bucket_iam_member" "scip_compact_staging" {
   member = google_service_account.scip_compact[0].member
 }
 
+resource "google_storage_bucket_iam_member" "scip_compact_index_list" {
+  count = var.scip == null ? 0 : 1
+
+  bucket = google_storage_bucket.data["index"].name
+  role   = "roles/storage.legacyBucketReader"
+  member = google_service_account.scip_compact[0].member
+}
+
 resource "google_storage_bucket_iam_member" "scip_compact_index" {
   count = var.scip == null ? 0 : 1
 
@@ -248,6 +256,7 @@ resource "google_cloud_run_v2_job" "scip_compact" {
   depends_on = [
     google_project_service.run,
     google_storage_bucket_iam_member.scip_compact_staging,
+    google_storage_bucket_iam_member.scip_compact_index_list,
     google_storage_bucket_iam_member.scip_compact_index,
   ]
 }
